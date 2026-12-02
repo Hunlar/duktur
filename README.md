@@ -4,6 +4,7 @@ Telegram üzerinde ücretsiz erişimli kitapları ve akademik yayınları kaynak
 
 ## Özellikler
 - /genel: Kategorilerle kitap ve akademik yayın keşif paneli.
+- Telegram PDF/EPUB arşivi; dosya adı, başlık ve açıklamaya göre konu kategorilerine otomatik ayrılır. Eski indeks kayıtları veritabanı açıldığında geriye dönük sınıflandırılır.
 - /ara <kitap adı>: Google Books kamu malı kayıtları ve Internet Archive/Open Library kataloğunda arama.
 - /makale <konu>: OpenAlex açık erişim yayınları ve arXiv ön baskılarında arama.
 - /Staff: Bulunamayan kitap veya makale için yönetici ekibine talep.
