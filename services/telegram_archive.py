@@ -49,10 +49,14 @@ def _save(message):
     record = _file_record(message)
     if not record:
         return False
-    with _db() as conn:
+    conn = _db()
+    try:
         conn.execute("""INSERT OR REPLACE INTO books
             (message_id,title,caption,file_id,file_name,file_size,mime_type,date)
             VALUES (?,?,?,?,?,?,?,?)""", record)
+        conn.commit()
+    finally:
+        conn.close()
     return True
 
 
@@ -121,7 +125,7 @@ async def stop_archive():
 async def search_archive(query, limit=8):
     if not query.strip():
         return []
-    terms = [x for x in re.split(r"\\s+", query.strip()) if x]
+    terms = [x for x in re.split(r"\s+", query.strip()) if x]
     where = " AND ".join(["(title LIKE ? OR caption LIKE ? OR file_name LIKE ?)"] * len(terms))
     params = []
     for term in terms:
@@ -129,11 +133,14 @@ async def search_archive(query, limit=8):
         params.extend((pattern, pattern, pattern))
     params.append(max(1, min(int(limit), 30)))
     try:
-        with _db() as conn:
+        conn = _db()
+        try:
             rows = conn.execute(
                 f"SELECT message_id,title,caption,file_id,file_name,file_size,mime_type,date FROM books WHERE {where} ORDER BY title LIMIT ?",
                 params,
             ).fetchall()
+        finally:
+            conn.close()
         results = []
         for message_id, title, caption, file_id, file_name, file_size, mime, date in rows:
             results.append({
