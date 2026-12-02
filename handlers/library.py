@@ -32,14 +32,18 @@ from services.catalog import search_books as catalogue_books, search_articles as
 
 async def search_books(query, limit=PAGE):
     try:
-        return await catalogue_books(query, limit)
+        # Yalnızca indirilebilir PDF/EPUB dosyası olan kitapları göster.
+        items = await catalogue_books(query, limit * 4)
+        return [item for item in items if item.get("download")][:limit]
     except Exception:
         log.exception("Book catalogue aggregation failed")
         return []
 
 async def search_articles(query, limit=PAGE, page=0):
     try:
-        return await catalogue_articles(query, limit, page)
+        # Yalnızca doğrudan PDF indirme bağlantısı olan yayınları göster.
+        items = await catalogue_articles(query, limit * 4, page)
+        return [item for item in items if item.get("download")][:limit]
     except Exception:
         log.exception("Article catalogue aggregation failed")
         return []
