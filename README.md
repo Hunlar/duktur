@@ -40,7 +40,7 @@ Heroku → Settings → Config Vars bölümünde BOT_TOKEN, ADMIN_IDS, GOOGLE_BO
 - LIBRARY_SESSION_STRING: Kitaplık okuyucusu için, müzik botunda kullanılan aynı Telegram hesabıyla oluşturulmuş ayrı bir Pyrogram oturum dizesi.
 - LIBRARY_CHANNEL: Kanalın @kullanıcıadı veya -100 ile başlayan kanal ID'si.
 - Bu ayarlar yalnızca Sancak Kütüphane uygulamasının Heroku Config Vars alanına eklenir. Müzik botunun deposuna veya Heroku uygulamasına hiçbir ayar eklenmez.
-- Mevcut kanaldaki PDF/EPUB dosyaları ilk açılışta taranır; yeni kanal gönderileri otomatik indekslenir. Dosyalar bot tarafından arama sonucunda seçilince Telegram'a yüklenerek gönderilir.
+- Mevcut kanaldaki PDF/EPUB dosyaları bot açıldığında taranır. İlk tarama tamamlanınca Telegram kullanıcı oturumu kapatılır; daha sonra dosya istendiğinde kısa süreli açılarak dosya indirilir ve tekrar kapatılır. Sonradan eklenen kanal gönderileri bir sonraki taramada (ör. worker yeniden başlatıldığında) indekslenir.
 - Güvenlik için müzik botunun kullandığı mevcut oturum dizesini kopyalamayın. Aynı hesaba ait ayrı bir Pyrogram oturum dizesi oluşturup yalnızca LIBRARY_SESSION_STRING olarak ekleyin.
 - Heroku'nun geçici dosya sistemi nedeniyle indeks veritabanı dyno yeniden oluşturulduğunda sıfırlanabilir ve kanal yeniden taranır.
 
