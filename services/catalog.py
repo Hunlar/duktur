@@ -44,6 +44,8 @@ async def google_books(query, limit=10):
         if not file_url:
             file_url = epub.get("downloadLink") if epub.get("isAvailable") else None
             fmt = "EPUB"
+        if not file_url:
+            continue
         results.append({
             "title": info.get("title") or "Başlıksız",
             "authors": ", ".join(info.get("authors", [])[:3]) or "Yazar belirtilmemiş",
@@ -126,6 +128,9 @@ async def search_books(query, limit=8):
             log.warning("A book catalogue provider failed: %r", batch)
             continue
         for item in batch:
+            # Yalnızca doğrudan indirilebilir dosyası olan kitapları göster.
+            if not item.get("download"):
+                continue
             key = " ".join(item.get("title", "").casefold().split())
             if key in seen:
                 continue
