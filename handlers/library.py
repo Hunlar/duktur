@@ -212,12 +212,23 @@ async def _download_send(q,context):
  finally:
   if path and os.path.exists(path): os.remove(path)
 
+async def _answer_callback(q):
+ try:
+  await q.answer()
+ except BadRequest as e:
+  message=str(e).lower()
+  if "query is too old" in message or "query id is invalid" in message or "response timeout expired" in message:
+   log.info("Ignoring expired Telegram callback query: user=%s data=%r",q.from_user.id,q.data)
+   return False
+  raise
+ return True
+
 async def library_callback(update,context):
  q=update.callback_query
- await q.answer()
  p=(q.data or "").split(":")
  action=p[1] if len(p)>1 else ""
  try:
+  await _answer_callback(q)
   if action=="home":
    context.user_data["mode"]=None
    await safe_edit(q.message,"📚 *SANCAK KÜTÜPHANE*\nÜcretsiz ve yasal erişimli dijital arşiv.",home_kb())
