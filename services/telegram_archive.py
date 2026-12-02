@@ -166,9 +166,23 @@ async def search_archive(query, limit=8):
 
 
 async def download_archive_file(message_id, destination):
-    if not _client:
-        raise RuntimeError("Telegram archive reader is not connected")
-    return await _client.download_media(
-        message=await _client.get_messages(_CHANNEL, int(message_id)),
-        file_name=destination,
+    # Oturum ilk taramadan sonra kapatıldığı için yalnızca dosya istenirken
+    # kısa süreli açılır ve indirme bitince tekrar kapatılır.
+    session = os.getenv("LIBRARY_SESSION_STRING", "").strip()
+    api_id = os.getenv("API_ID", "").strip()
+    api_hash = os.getenv("API_HASH", "").strip()
+    if not (session and api_id.isdigit() and api_hash):
+        raise RuntimeError("Telegram archive credentials are not configured")
+    client = Client(
+        "sancak_library_reader_download",
+        api_id=int(api_id),
+        api_hash=api_hash,
+        session_string=session,
+        in_memory=True,
     )
+    await client.start()
+    try:
+        message = await client.get_messages(_CHANNEL, int(message_id))
+        return await client.download_media(message=message, file_name=destination)
+    finally:
+        await client.stop()
