@@ -31,11 +31,11 @@ def licensed(value):
 from services.catalog import search_books as catalogue_books, search_articles as catalogue_articles
 from services.telegram_archive import search_archive, download_archive_file
 
-async def search_books(query, limit=PAGE):
+async def search_books(query, limit=PAGE, category=None):
     try:
-        # Yalnızca indirilebilir PDF/EPUB dosyası olan kitapları göster.
-        archive_items = await search_archive(query, limit)
-        items = await catalogue_books(query, limit * 4)
+        # Telegram arşivindeki PDF/EPUB dosyalarını konu kategorisine göre getir.
+        archive_items = await search_archive(query, limit, category=category)
+        items = await catalogue_books(query, limit * 4) if query.strip() else []
         external_items = [item for item in items if item.get("download")]
         merged = archive_items + external_items
         seen = set()
@@ -233,7 +233,7 @@ async def library_callback(update,context):
    kind,key,page=p[2],p[3],int(p[4]); cats=BOOK_CATS if kind=="books" else ARTICLE_CATS
    if key not in cats: raise ValueError("Geçersiz kategori")
    query=cats[key][1]
-   items=await (search_books(query,PAGE*(page+1)) if kind=="books" else search_articles(query,PAGE,page))
+   items=await (search_books(query,PAGE*(page+1),category=key) if kind=="books" else search_articles(query,PAGE,page))
    if kind=="books": items=items[page*PAGE:(page+1)*PAGE]
    context.user_data.update({"library_items":items,"library_kind":kind,"library_page":page,"library_category":key,"library_query":query})
    await safe_edit(q.message,f"📂 *{cats[key][0]}*\nBir eser seç:",results_kb(items,kind,page))
@@ -251,7 +251,7 @@ async def library_callback(update,context):
    if idx<0 or idx>=len(items): await q.message.reply_text("Sonuç oturumu sona ermiş. Lütfen yeniden ara."); return
    item=items[idx]; context.user_data["library_selected"]=item
    title=str(item.get("title") or "Başlıksız").replace("*","").replace("`","")
-   detail=(f"📚 {title}\n👤 {item.get('authors','Yazar belirtilmemiş')}\n📅 {item.get('year') or 'Yayın yılı belirtilmemiş'}\n🌐 {item.get('language') or 'Dil bilgisi yok'}\n🗂 Kaynak: {item.get('source','Belirtilmemiş')}\n📄 Erişim: {item.get('format','Belirtilmemiş')}\n⚖️ Lisans: {item.get('license') or 'Lisans bilgisi belirtilmemiş'}")
+   detail=(f"📚 {title}\n📂 Kategori: {dict(BOOK_CATS).get(item.get('category'), ('Genel', ''))[0] if item.get('category') else 'Katalog'}\n👤 {item.get('authors','Yazar belirtilmemiş')}\n📅 {item.get('year') or 'Yayın yılı belirtilmemiş'}\n🌐 {item.get('language') or 'Dil bilgisi yok'}\n🗂 Kaynak: {item.get('source','Belirtilmemiş')}\n📄 Erişim: {item.get('format','Belirtilmemiş')}\n⚖️ Lisans: {item.get('license') or 'Lisans bilgisi belirtilmemiş'}")
    if not item.get("download") and not item.get("telegram_file_id"): detail+="\n\nℹ️ İndirilebilir ve lisansı doğrulanmış dosya bulunamadı. Ücretsiz kaynak sayfasını açabilirsin."
    await safe_edit(q.message,detail,detail_kb(item))
   elif action=="download":
