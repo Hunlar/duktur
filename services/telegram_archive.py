@@ -21,7 +21,7 @@ CATEGORY_TERMS = {
     "psychology": ("psikoloji", "psychology", "psikolojik", "davranış", "behavior", "terapi", "therapy"),
     "philosophy": ("felsefe", "philosophy", "etik", "ethics", "mantık", "logic", "metafizik"),
     "science": ("bilim", "science", "fizik", "physics", "kimya", "chemistry", "biyoloji", "biology", "astronomi", "astronomy", "matematik", "mathematics"),
-    "technology": ("teknoloji", "technology", "programlama", "programming", "yazılım", "software", "computer", "bilgisayar", "yapay zeka", "artificial intelligence", "ai"),
+    "technology": ("teknoloji", "technology", "programlama", "programming", "yazılım", "software", "computer", "bilgisayar", "yapay zeka", "artificial intelligence"),
     "society": ("toplum", "society", "sosyoloji", "sociology", "antropoloji", "anthropology", "siyaset", "politics"),
     "education": ("eğitim", "education", "pedagoji", "pedagogy", "öğretim", "teaching"),
     "economics": ("ekonomi", "economics", "finance", "finans", "işletme", "business", "pazarlama", "marketing"),
@@ -196,7 +196,7 @@ async def stop_archive():
 
 
 async def search_archive(query="", limit=8, category=None):
-    terms = [x for x in re.split(r"\\s+", (query or "").strip()) if x]
+    terms = [x for x in re.split(r"\s+", (query or "").strip()) if x]
     clauses = []
     params = []
     if category:
