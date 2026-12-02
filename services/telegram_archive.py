@@ -60,6 +60,27 @@ def _save(message):
     return True
 
 
+async def _resolve_library_chat(client):
+    """Load Telegram dialogs so Pyrogram has the channel peer in its local cache."""
+    target = _CHANNEL.strip()
+    target_id = None
+    if target.lstrip("-").isdigit():
+        target_id = int(target)
+
+    wanted_username = target.lstrip("@").lower()
+    async for dialog in client.get_dialogs():
+        chat = dialog.chat
+        if target_id is not None and chat.id == target_id:
+            return chat
+        if wanted_username and chat.username and chat.username.lower() == wanted_username:
+            return chat
+
+    raise RuntimeError(
+        f"LIBRARY_CHANNEL={target!r} dialog listesinde bulunamadı. "
+        "LIBRARY_SESSION_STRING hesabının doğru kanala katıldığını ve LIBRARY_CHANNEL değerini kontrol edin."
+    )
+
+
 async def start_archive():
     global _client, _scan_task
     session = os.getenv("LIBRARY_SESSION_STRING", "").strip()
@@ -70,7 +91,8 @@ async def start_archive():
         return
     if _client:
         return
-    _client = Client(
+
+    client = Client(
         "sancak_library_reader",
         api_id=int(api_id),
         api_hash=api_hash,
@@ -78,33 +100,51 @@ async def start_archive():
         in_memory=True,
         no_updates=False,
     )
+    _client = client
 
-    @_client.on_message(filters.channel)
-    async def _new_channel_document(client, message):
+    @client.on_message(filters.channel)
+    async def _new_channel_document(_, message):
         try:
             chat = message.chat
-            wanted = _CHANNEL.lstrip("@")
-            if str(chat.id) == _CHANNEL or (chat.username and chat.username.lower() == wanted.lower()):
+            wanted = _CHANNEL.lstrip("@").lower()
+            target_id = int(_CHANNEL) if _CHANNEL.lstrip("-").isdigit() else None
+            if (target_id is not None and chat.id == target_id) or (
+                chat.username and chat.username.lower() == wanted
+            ):
                 if _save(message):
                     log.info("New library file indexed: message_id=%s", message.id)
         except Exception:
             log.exception("Could not index new channel post")
 
-    await _client.start()
+    await client.start()
     log.info("Telegram library reader connected.")
 
     async def scan_history():
+        global _client
         try:
             async with _lock:
+                chat = await _resolve_library_chat(client)
+                log.info("Telegram library channel resolved: chat_id=%s", chat.id)
                 count = 0
-                async for message in _client.get_chat_history(_CHANNEL):
+                async for message in client.get_chat_history(chat.id):
                     if _save(message):
                         count += 1
                     if count and count % 200 == 0:
                         await asyncio.sleep(1)
                 log.info("Telegram library history scan completed: %s files indexed.", count)
+        except asyncio.CancelledError:
+            raise
         except Exception:
             log.exception("Telegram library history scan failed")
+        finally:
+            # İlk tarama tamamlandığında/başarısız olduğunda oturumu serbest bırak.
+            try:
+                if client.is_connected:
+                    await client.stop()
+            except Exception:
+                log.exception("Telegram library reader could not stop cleanly")
+            if _client is client:
+                _client = None
 
     _scan_task = asyncio.create_task(scan_history())
 
@@ -118,14 +158,16 @@ async def stop_archive():
         except asyncio.CancelledError:
             pass
     if _client:
-        await _client.stop()
+        client = _client
         _client = None
+        if client.is_connected:
+            await client.stop()
 
 
 async def search_archive(query, limit=8):
     if not query.strip():
         return []
-    terms = [x for x in re.split(r"\s+", query.strip()) if x]
+    terms = [x for x in re.split(r"\\s+", query.strip()) if x]
     where = " AND ".join(["(title LIKE ? OR caption LIKE ? OR file_name LIKE ?)"] * len(terms))
     params = []
     for term in terms:
@@ -166,23 +208,31 @@ async def search_archive(query, limit=8):
 
 
 async def download_archive_file(message_id, destination):
-    # Oturum ilk taramadan sonra kapatıldığı için yalnızca dosya istenirken
-    # kısa süreli açılır ve indirme bitince tekrar kapatılır.
+    # Tarama sonrası oturum kapalıdır. Dosya istenirken geçici olarak açılır.
     session = os.getenv("LIBRARY_SESSION_STRING", "").strip()
     api_id = os.getenv("API_ID", "").strip()
     api_hash = os.getenv("API_HASH", "").strip()
-    if not (session and api_id.isdigit() and api_hash):
-        raise RuntimeError("Telegram archive credentials are not configured")
+    if not (session and api_id.isdigit() and api_hash and _CHANNEL):
+        raise RuntimeError("Telegram archive credentials or LIBRARY_CHANNEL are not configured")
+
     client = Client(
         "sancak_library_reader_download",
         api_id=int(api_id),
         api_hash=api_hash,
         session_string=session,
         in_memory=True,
+        no_updates=True,
     )
     await client.start()
     try:
-        message = await client.get_messages(_CHANNEL, int(message_id))
-        return await client.download_media(message=message, file_name=destination)
+        chat = await _resolve_library_chat(client)
+        message = await client.get_messages(chat.id, int(message_id))
+        if not message or not message.document:
+            raise RuntimeError(f"Arşiv mesajında indirilebilir belge bulunamadı: {message_id}")
+        result = await client.download_media(message=message, file_name=destination)
+        if not result:
+            raise RuntimeError("Telegram dosya indirme işlemi boş sonuç döndürdü")
+        return result
     finally:
-        await client.stop()
+        if client.is_connected:
+            await client.stop()
