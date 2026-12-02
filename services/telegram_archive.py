@@ -15,6 +15,29 @@ _DB = os.getenv("LIBRARY_DB_PATH", "data/telegram_library.db")
 _CHANNEL = os.getenv("LIBRARY_CHANNEL", "").strip()
 
 
+CATEGORY_TERMS = {
+    "literature": ("edebiyat", "roman", "öykü", "hikaye", "novel", "fiction", "short story", "anlatı", "dram"),
+    "history": ("tarih", "history", "osmanlı", "ottoman", "savaş", "war", "medeniyet", "biyografi", "biography"),
+    "psychology": ("psikoloji", "psychology", "psikolojik", "davranış", "behavior", "terapi", "therapy"),
+    "philosophy": ("felsefe", "philosophy", "etik", "ethics", "mantık", "logic", "metafizik"),
+    "science": ("bilim", "science", "fizik", "physics", "kimya", "chemistry", "biyoloji", "biology", "astronomi", "astronomy", "matematik", "mathematics"),
+    "technology": ("teknoloji", "technology", "programlama", "programming", "yazılım", "software", "computer", "bilgisayar", "yapay zeka", "artificial intelligence", "ai"),
+    "society": ("toplum", "society", "sosyoloji", "sociology", "antropoloji", "anthropology", "siyaset", "politics"),
+    "education": ("eğitim", "education", "pedagoji", "pedagogy", "öğretim", "teaching"),
+    "economics": ("ekonomi", "economics", "finance", "finans", "işletme", "business", "pazarlama", "marketing"),
+    "law": ("hukuk", "law", "mevzuat", "anayasa", "constitution", "legal"),
+    "children": ("çocuk", "children", "gençlik", "juvenile", "masal", "fairy tale"),
+    "poetry": ("şiir", "poetry", "poem", "şair", "poet", "manzum"),
+}
+
+def _classify(title="", caption="", file_name=""):
+    title_text = (title or "").casefold()
+    text = " ".join((title or "", caption or "", file_name or "")).casefold()
+    scores = {key: sum(2 if term in title_text else 1 for term in terms if term in text)
+              for key, terms in CATEGORY_TERMS.items()}
+    best = max(scores, key=scores.get)
+    return best if scores[best] else "general"
+
 def _db():
     Path(_DB).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(_DB)
@@ -26,11 +49,19 @@ def _db():
         file_name TEXT,
         file_size INTEGER,
         mime_type TEXT,
-        date TEXT
+        date TEXT,
+        category TEXT
     )""")
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(books)")}
+    if "category" not in columns:
+        conn.execute("ALTER TABLE books ADD COLUMN category TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_books_title ON books(title)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_books_category ON books(category)")
+    rows = conn.execute("SELECT message_id,title,caption,file_name FROM books WHERE category IS NULL OR category=''").fetchall()
+    for message_id, title, caption, file_name in rows:
+        conn.execute("UPDATE books SET category=? WHERE message_id=?",
+                     (_classify(title, caption, file_name), message_id))
     return conn
-
 
 def _file_record(message):
     doc = message.document
@@ -42,7 +73,7 @@ def _file_record(message):
         return None
     caption = (message.caption or "").strip()
     title = Path(name).stem if name else (caption.splitlines()[0][:180] if caption else f"Kitap {message.id}")
-    return (message.id, title, caption, doc.file_id, name, doc.file_size, mime, message.date.isoformat() if message.date else "")
+    return (message.id, title, caption, doc.file_id, name, doc.file_size, mime, message.date.isoformat() if message.date else "", _classify(title, caption, name))
 
 
 def _save(message):
@@ -52,8 +83,8 @@ def _save(message):
     conn = _db()
     try:
         conn.execute("""INSERT OR REPLACE INTO books
-            (message_id,title,caption,file_id,file_name,file_size,mime_type,date)
-            VALUES (?,?,?,?,?,?,?,?)""", record)
+            (message_id,title,caption,file_id,file_name,file_size,mime_type,date,category)
+            VALUES (?,?,?,?,?,?,?,?,?)""", record)
         conn.commit()
     finally:
         conn.close()
@@ -164,29 +195,35 @@ async def stop_archive():
             await client.stop()
 
 
-async def search_archive(query, limit=8):
-    if not query.strip():
-        return []
-    terms = [x for x in re.split(r"\s+", query.strip()) if x]
-    where = " AND ".join(["(title LIKE ? OR caption LIKE ? OR file_name LIKE ?)"] * len(terms))
+async def search_archive(query="", limit=8, category=None):
+    terms = [x for x in re.split(r"\\s+", (query or "").strip()) if x]
+    clauses = []
     params = []
+    if category:
+        clauses.append("category=?")
+        params.append(category)
     for term in terms:
+        clauses.append("(title LIKE ? OR caption LIKE ? OR file_name LIKE ?)")
         pattern = f"%{term}%"
         params.extend((pattern, pattern, pattern))
+    if not clauses:
+        return []
+    where = " AND ".join(clauses)
     params.append(max(1, min(int(limit), 30)))
     try:
         conn = _db()
         try:
             rows = conn.execute(
-                f"SELECT message_id,title,caption,file_id,file_name,file_size,mime_type,date FROM books WHERE {where} ORDER BY title LIMIT ?",
+                f"SELECT message_id,title,caption,file_id,file_name,file_size,mime_type,date,category FROM books WHERE {where} ORDER BY title LIMIT ?",
                 params,
             ).fetchall()
         finally:
             conn.close()
         results = []
-        for message_id, title, caption, file_id, file_name, file_size, mime, date in rows:
+        for message_id, title, caption, file_id, file_name, file_size, mime, date, category_value in rows:
             results.append({
                 "title": title,
+                "category": category_value or _classify(title, caption, file_name),
                 "authors": "Kişisel Telegram PDF arşivi",
                 "year": (date or "")[:4],
                 "language": "",
