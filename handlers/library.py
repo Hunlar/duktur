@@ -29,12 +29,23 @@ def licensed(value):
  return any(x in value for x in LICENSE_MARKERS)
 
 from services.catalog import search_books as catalogue_books, search_articles as catalogue_articles
+from services.telegram_archive import search_archive
 
 async def search_books(query, limit=PAGE):
     try:
         # Yalnızca indirilebilir PDF/EPUB dosyası olan kitapları göster.
+        archive_items = await search_archive(query, limit)
         items = await catalogue_books(query, limit * 4)
-        return [item for item in items if item.get("download")][:limit]
+        external_items = [item for item in items if item.get("download")]
+        merged = archive_items + external_items
+        seen = set()
+        unique = []
+        for item in merged:
+            key = " ".join(str(item.get("title", "")).casefold().split())
+            if key not in seen:
+                seen.add(key)
+                unique.append(item)
+        return unique[:limit]
     except Exception:
         log.exception("Book catalogue aggregation failed")
         return []
@@ -75,7 +86,7 @@ def results_kb(items,kind,page=0):
 
 def detail_kb(item):
  rows=[]
- if item.get("download"): rows.append([InlineKeyboardButton("📥 Ücretsiz dosyayı indir",callback_data="lib:download")])
+ if item.get("download") or item.get("telegram_file_id"): rows.append([InlineKeyboardButton("📥 PDF / EPUB dosyasını gönder",callback_data="lib:download")])
  if item.get("read"):
   rows.append([InlineKeyboardButton("🌐 Ücretsiz kaynakta oku",url=item["read"])])
  rows.append([InlineKeyboardButton("⬅️ Sonuçlara dön",callback_data="lib:back"),InlineKeyboardButton("🏠 Ana Menü",callback_data="lib:home")])
@@ -154,7 +165,16 @@ def _public_host(host):
   return "." in host and host not in ("localhost",)
 
 async def _download_send(q,context):
- item=context.user_data.get("library_selected") or {}; url=item.get("download"); source=item.get("download_host")
+ item=context.user_data.get("library_selected") or {}
+ telegram_file_id=item.get("telegram_file_id")
+ if telegram_file_id:
+  try:
+   await q.message.reply_document(document=telegram_file_id, filename=item.get("telegram_file_name") or None, caption="📚 Sancak Kütüphane · Kişisel Telegram arşivi")
+  except Exception:
+   log.exception("Telegram archive file forwarding failed")
+   await q.message.reply_text("Arşivdeki dosya Telegram üzerinden gönderilemedi. Lütfen daha sonra tekrar dene.")
+  return
+ url=item.get("download"); source=item.get("download_host")
  if not url: await q.message.reply_text("Bu kayıt için lisansı doğrulanmış dosya yok. Kaynak sayfasını açabilirsin."); return
  if not _host_allowed(url,source):
   await q.message.reply_text("Güvenli dosya kaynağı doğrulanamadı."); return
@@ -223,7 +243,7 @@ async def library_callback(update,context):
    item=items[idx]; context.user_data["library_selected"]=item
    title=str(item.get("title") or "Başlıksız").replace("*","").replace("`","")
    detail=(f"📚 {title}\n👤 {item.get('authors','Yazar belirtilmemiş')}\n📅 {item.get('year') or 'Yayın yılı belirtilmemiş'}\n🌐 {item.get('language') or 'Dil bilgisi yok'}\n🗂 Kaynak: {item.get('source','Belirtilmemiş')}\n📄 Erişim: {item.get('format','Belirtilmemiş')}\n⚖️ Lisans: {item.get('license') or 'Lisans bilgisi belirtilmemiş'}")
-   if not item.get("download"): detail+="\n\nℹ️ İndirilebilir ve lisansı doğrulanmış dosya bulunamadı. Ücretsiz kaynak sayfasını açabilirsin."
+   if not item.get("download") and not item.get("telegram_file_id"): detail+="\n\nℹ️ İndirilebilir ve lisansı doğrulanmış dosya bulunamadı. Ücretsiz kaynak sayfasını açabilirsin."
    await safe_edit(q.message,detail,detail_kb(item))
   elif action=="download":
    await _download_send(q,context)
