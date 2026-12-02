@@ -14,7 +14,7 @@ BOOK_CATS = {
  "psychology":("Psikoloji","psychology"), "philosophy":("Felsefe","philosophy"), "science":("Bilim","science physics biology chemistry astronomy"),
  "technology":("Teknoloji","computer science technology programming"), "society":("İnsan ve Toplum","sociology society anthropology"),
  "education":("Eğitim","education pedagogy"), "economics":("Ekonomi","economics finance business"), "law":("Hukuk","law"),
- "children":("Çocuk ve Gençlik","children juvenile literature"), "poetry":("Şiir","poetry poems")}
+ "children":("Çocuk ve Gençlik","children juvenile literature"), "poetry":("Şiir","poetry poems"), "general":("Genel / Diğer","") }
 ARTICLE_CATS = {
  "medicine":("Tıp ve Sağlık","medicine health"), "engineering":("Mühendislik","engineering"),
  "computer":("Bilgisayar ve Yapay Zekâ","computer science artificial intelligence"), "psychology":("Psikoloji","psychology"),
