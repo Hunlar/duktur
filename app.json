@@ -1,30 +1,14 @@
 {
-  "name": "sancak-pdf",
-  "description": "Sancak PDF Telegram bot",
+  "name": "sancak-kutuphane",
+  "description": "Sancak Kütüphane - ücretsiz ve lisansı doğrulanmış kitap ve akademik yayın arşivi",
   "repository": "https://github.com/Hunlar/duktur",
-  "keywords": [
-    "python",
-    "telegram",
-    "pdf"
-  ],
-  "buildpacks": [
-    {
-      "url": "heroku/python"
-    }
-  ],
+  "keywords": ["python", "telegram", "library", "books", "open-access", "pdf"],
+  "buildpacks": [{"url": "heroku/python"}],
   "env": {
-    "BOT_TOKEN": {
-      "description": "Telegram bot token from BotFather",
-      "required": true
-    },
-    "ADMIN_IDS": {
-      "description": "Admin Telegram user IDs, comma-separated",
-      "required": true
-    }
+    "BOT_TOKEN": {"description": "BotFather token", "required": true},
+    "ADMIN_IDS": {"description": "Yönetici Telegram kullanıcı ID'leri, virgülle ayrılmış", "required": true},
+    "STAFF_CHAT_ID": {"description": "Kitap ve makale taleplerinin iletileceği yönetici grubu chat ID", "required": false},
+    "MAX_DOWNLOAD_MB": {"description": "İndirilecek dosyaların MB cinsinden üst sınırı", "value": "45", "required": false}
   },
-  "formation": {
-    "worker": {
-      "quantity": 1
-    }
-  }
+  "formation": {"worker": {"quantity": 1}}
 }
