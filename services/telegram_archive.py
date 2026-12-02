@@ -131,11 +131,11 @@ async def search_archive(query, limit=8):
     try:
         with _db() as conn:
             rows = conn.execute(
-                f"SELECT title,caption,file_id,file_name,file_size,mime_type,date FROM books WHERE {where} ORDER BY title LIMIT ?",
+                f"SELECT message_id,title,caption,file_id,file_name,file_size,mime_type,date FROM books WHERE {where} ORDER BY title LIMIT ?",
                 params,
             ).fetchall()
         results = []
-        for title, caption, file_id, file_name, file_size, mime, date in rows:
+        for message_id, title, caption, file_id, file_name, file_size, mime, date in rows:
             results.append({
                 "title": title,
                 "authors": "Kişisel Telegram PDF arşivi",
@@ -145,6 +145,8 @@ async def search_archive(query, limit=8):
                 "format": "EPUB" if (file_name or "").lower().endswith(".epub") else "PDF",
                 "license": "Kanal arşivi — paylaşım izni kanal sahibinin sorumluluğundadır",
                 "telegram_file_id": file_id,
+                "telegram_message_id": message_id,
+                "telegram_chat_id": _CHANNEL,
                 "telegram_file_name": file_name,
                 "telegram_file_size": file_size,
                 "download": None,
@@ -154,3 +156,12 @@ async def search_archive(query, limit=8):
     except Exception:
         log.exception("Telegram archive search failed")
         return []
+
+
+async def download_archive_file(message_id, destination):
+    if not _client:
+        raise RuntimeError("Telegram archive reader is not connected")
+    return await _client.download_media(
+        message=await _client.get_messages(_CHANNEL, int(message_id)),
+        file_name=destination,
+    )
