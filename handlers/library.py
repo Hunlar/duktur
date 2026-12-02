@@ -29,7 +29,7 @@ def licensed(value):
  return any(x in value for x in LICENSE_MARKERS)
 
 from services.catalog import search_books as catalogue_books, search_articles as catalogue_articles
-from services.telegram_archive import search_archive
+from services.telegram_archive import search_archive, download_archive_file
 
 async def search_books(query, limit=PAGE):
     try:
@@ -168,11 +168,20 @@ async def _download_send(q,context):
  item=context.user_data.get("library_selected") or {}
  telegram_file_id=item.get("telegram_file_id")
  if telegram_file_id:
+  path=None
   try:
-   await q.message.reply_document(document=telegram_file_id, filename=item.get("telegram_file_name") or None, caption="📚 Sancak Kütüphane · Kişisel Telegram arşivi")
+   suffix=".epub" if item.get("format")=="EPUB" else ".pdf"
+   fd,path=tempfile.mkstemp(prefix="sancak_archive_",suffix=suffix); os.close(fd)
+   await download_archive_file(item.get("telegram_message_id"),path)
+   if os.path.getsize(path)>MAX_FILE:
+    raise ValueError("Dosya 45 MB sınırını aşıyor")
+   with open(path,"rb") as f:
+    await q.message.reply_document(document=f, filename=item.get("telegram_file_name") or ("SancakKitap"+suffix), caption="📚 Sancak Kütüphane · Kişisel Telegram arşivi")
   except Exception:
    log.exception("Telegram archive file forwarding failed")
-   await q.message.reply_text("Arşivdeki dosya Telegram üzerinden gönderilemedi. Lütfen daha sonra tekrar dene.")
+   await q.message.reply_text("Arşivdeki dosya Telegram üzerinden gönderilemedi. Dosya boyutunu ve oturum bağlantısını kontrol et.")
+  finally:
+   if path and os.path.exists(path): os.remove(path)
   return
  url=item.get("download"); source=item.get("download_host")
  if not url: await q.message.reply_text("Bu kayıt için lisansı doğrulanmış dosya yok. Kaynak sayfasını açabilirsin."); return
