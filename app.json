@@ -1,6 +1,6 @@
 {
   "name": "sancak-kutuphane",
-  "description": "Sancak Kütüphane - ücretsiz ve lisansı doğrulanmış kitap ve akademik yayın arşivi",
+  "description": "Sancak Kütüphane - ücretsiz erişimli kitap ve akademik yayın arşivi",
   "repository": "https://github.com/Hunlar/duktur",
   "keywords": ["python", "telegram", "library", "books", "open-access", "pdf"],
   "buildpacks": [{"url": "heroku/python"}],
@@ -8,6 +8,8 @@
     "BOT_TOKEN": {"description": "BotFather token", "required": true},
     "ADMIN_IDS": {"description": "Yönetici Telegram kullanıcı ID'leri, virgülle ayrılmış", "required": true},
     "STAFF_CHAT_ID": {"description": "Kitap ve makale taleplerinin iletileceği yönetici grubu chat ID", "required": false},
+    "GOOGLE_BOOKS_API_KEY": {"description": "Google Books API anahtarı (ücretsiz kota; kitap kataloğu için)", "required": false},
+    "OPENALEX_API_KEY": {"description": "OpenAlex API anahtarı (ücretsiz günlük kullanım kotası; akademik yayınlar için)", "required": false},
     "MAX_DOWNLOAD_MB": {"description": "İndirilecek dosyaların MB cinsinden üst sınırı", "value": "45", "required": false}
   },
   "formation": {"worker": {"quantity": 1}}
