@@ -167,7 +167,7 @@ async def stop_archive():
 async def search_archive(query, limit=8):
     if not query.strip():
         return []
-    terms = [x for x in re.split(r"\\s+", query.strip()) if x]
+    terms = [x for x in re.split(r"\s+", query.strip()) if x]
     where = " AND ".join(["(title LIKE ? OR caption LIKE ? OR file_name LIKE ?)"] * len(terms))
     params = []
     for term in terms:
