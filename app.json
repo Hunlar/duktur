@@ -1,0 +1,30 @@
+{
+  "name": "sancak-pdf",
+  "description": "Sancak PDF Telegram bot",
+  "repository": "https://github.com/Hunlar/duktur",
+  "keywords": [
+    "python",
+    "telegram",
+    "pdf"
+  ],
+  "buildpacks": [
+    {
+      "url": "heroku/python"
+    }
+  ],
+  "env": {
+    "BOT_TOKEN": {
+      "description": "Telegram bot token from BotFather",
+      "required": true
+    },
+    "ADMIN_IDS": {
+      "description": "Admin Telegram user IDs, comma-separated",
+      "required": true
+    }
+  },
+  "formation": {
+    "worker": {
+      "quantity": 1
+    }
+  }
+}
