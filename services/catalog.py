@@ -25,7 +25,7 @@ async def _json(session, url, params=None):
 async def google_books(query, limit=10):
     """Only return fully public-domain books; never surface paid/sample-only books."""
     key = os.getenv("GOOGLE_BOOKS_API_KEY", "").strip()
-    params = {"q": query, "maxResults": min(limit * 2, 40), "printType": "books", "langRestrict": "tr"}
+    params = {"q": query, "maxResults": min(limit * 2, 40), "printType": "books"}
     if key:
         params["key"] = key
     async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
