@@ -9,25 +9,28 @@ from config import MAX_DOWNLOAD_MB, MAX_PHOTOS
 
 async def start(update,context):
     save_user(update.effective_user.id); context.user_data.clear()
-    await update.message.reply_text("📚 *SANCAK PDF*\nKitap, akademik yayın ve PDF dönüştürme asistanın.\n\nBir işlem seç:",reply_markup=main_menu(),parse_mode="Markdown")
+    await update.message.reply_text("📚 *SANCAK KÜTÜPHANE*\nÜcretsiz ve yasal erişimli kitaplar, akademik yayınlar ve PDF araçları.\n\nAna paneli açmak için /genel yaz.",reply_markup=main_menu(),parse_mode="Markdown")
 
 async def help_command(update,context):
-    await update.message.reply_text("📌 *Kullanım*\n• Kitap Ara: kitap adı/yazar yaz.\n• Akademik PDF: konu veya ders adı yaz.\n• Fotoğraf → PDF: fotoğrafları sırayla gönder, /bitir yaz.\n• PDF → Word: PDF dosyasını gönder.\n\nTaranmış belgelerde OCR gerekebilir.",parse_mode="Markdown",reply_markup=main_menu())
+    await update.message.reply_text("📌 *Kullanım*\n• /genel — Kategorilerle gezinebileceğin ana panel.\n• /ara kitap adı — Ücretsiz kitap ara.\n• /makale konu — Açık erişimli makale ara.\n• /Staff — Bulamadığın kitap veya makale için talep gönder.\n• Fotoğraf → PDF: fotoğrafları sırayla gönder, /bitir yaz.\n• PDF → Word: PDF dosyasını gönder.",parse_mode="Markdown",reply_markup=main_menu())
 
 async def menu_callback(update,context):
     q=update.callback_query; await q.answer(); key=q.data
-    if key=="help": await q.message.reply_text("Fotoğrafları PDF yapmak için ilgili menüyü seçip fotoğrafları gönder. PDF'yi Word'e çevirmek için PDF dosyasını gönder.")
+    if key=="help": await q.message.reply_text("/genel ile kütüphane panelini aç. /ara kitap adı ve /makale konu komutlarını kullanabilirsin.")
     elif key in ("books","academic"):
-        context.user_data["mode"]=key; await q.message.reply_text("Kitap adı, yazar veya ISBN yaz:" if key=="books" else "Ders, konu veya akademik araştırma başlığı yaz:")
+        context.user_data["mode"]="books" if key=="books" else "academic"
+        await q.message.reply_text("Kitap adı, yazar veya ISBN yaz:" if key=="books" else "Ders, konu veya akademik araştırma başlığı yaz:")
     elif key=="image_pdf":
         context.user_data["mode"]="image_pdf"; context.user_data["photos"]=[]; await q.message.reply_text(f"Fotoğrafları sırayla gönder. En fazla {MAX_PHOTOS} fotoğraf. Bitince /bitir yaz.")
     elif key=="pdf_word": context.user_data["mode"]="pdf_word"; await q.message.reply_text("PDF dosyanı belge olarak gönder.")
-    else: await q.message.reply_text("Menü için /start yaz.")
+    else: await q.message.reply_text("Ana panel için /genel yaz.")
 
 async def text_router(update,context):
     query=update.message.text.strip(); mode=context.user_data.get("mode")
+    if mode in ("lib_books", "lib_articles", "staff"):
+        return
     if mode not in ("books","academic"):
-        await update.message.reply_text("İşlem seçmek için /start yaz.",reply_markup=main_menu()); return
+        await update.message.reply_text("İşlem seçmek için /genel yaz.",reply_markup=main_menu()); return
     await update.effective_chat.send_action(ChatAction.TYPING)
     try:
         if mode=="books": results=await google_books(query)
@@ -37,11 +40,11 @@ async def text_router(update,context):
             label="📥 PDF bağlantısı" if item["download"] else "🔎 Kaynağı aç"
             keyboard=InlineKeyboardMarkup([[InlineKeyboardButton(label,url=item["url"])]]) if item.get("url") else None
             year=f" · {item['year']}" if item.get("year") else ""
-            await update.message.reply_text(f"*{i}. {item['title']}*\n👤 {item['authors']}{year}\n📄 {item['kind']}",parse_mode="Markdown",reply_markup=keyboard,disable_web_page_preview=True)
+            await update.message.reply_text(f"*{i}. {item['title']}*\n👤 {item['authors']}{year}\n📄 {item['kind']}",parse_mode="Markdown",reply_markup=keyboard)
     except Exception as e: await update.message.reply_text(f"Arama sırasında hata oluştu: {type(e).__name__}. Daha sonra tekrar dene.")
 
 async def photo_handler(update,context):
-    if context.user_data.get("mode")!="image_pdf": await update.message.reply_text("Fotoğrafı PDF'ye çevirmek için menüden ilgili işlemi seç."); return
+    if context.user_data.get("mode")!="image_pdf": await update.message.reply_text("Fotoğrafı PDF'ye çevirmek için /genel menüsünden ilgili işlemi seç."); return
     photos=context.user_data.setdefault("photos",[])
     if len(photos)>=MAX_PHOTOS: await update.message.reply_text(f"En fazla {MAX_PHOTOS} fotoğraf. /bitir yaz."); return
     tg=await update.message.photo[-1].get_file(); path=f"/tmp/sancak_{update.effective_user.id}_{len(photos)}.jpg"; await tg.download_to_drive(path); photos.append(path)
