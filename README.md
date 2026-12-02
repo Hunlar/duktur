@@ -33,7 +33,16 @@ API anahtarları GitHub'a yazılmaz. Yalnızca Heroku Config Vars bölümünde t
 - PDF → Word için PDF dosyasını gönder.
 
 ## Heroku kurulumu
-Heroku → Settings → Config Vars bölümünde BOT_TOKEN, ADMIN_IDS, GOOGLE_BOOKS_API_KEY ve OPENALEX_API_KEY değerlerini ekleyin. STAFF_CHAT_ID isteğe bağlıdır. MAX_DOWNLOAD_MB varsayılan olarak 45 MB'dir. Ardından worker dyno'sunu yeniden başlatın.
+Heroku → Settings → Config Vars bölümünde BOT_TOKEN, ADMIN_IDS, GOOGLE_BOOKS_API_KEY ve OPENALEX_API_KEY değerlerini ekleyin. STAFF_CHAT_ID isteğe bağlıdır. MAX_DOWNLOAD_MB varsayılan olarak 45 MB'dir.
+
+### Kişisel Telegram PDF arşivini bağlama
+- API_ID ve API_HASH: my.telegram.org üzerinden alınır.
+- LIBRARY_SESSION_STRING: Kitaplık okuyucusu için, müzik botunda kullanılan aynı Telegram hesabıyla oluşturulmuş ayrı bir Pyrogram oturum dizesi.
+- LIBRARY_CHANNEL: Kanalın @kullanıcıadı veya -100 ile başlayan kanal ID'si.
+- Bu ayarlar yalnızca Sancak Kütüphane uygulamasının Heroku Config Vars alanına eklenir. Müzik botunun deposuna veya Heroku uygulamasına hiçbir ayar eklenmez.
+- Mevcut kanaldaki PDF/EPUB dosyaları ilk açılışta taranır; yeni kanal gönderileri otomatik indekslenir. Dosyalar bot tarafından arama sonucunda seçilince Telegram'a yüklenerek gönderilir.
+- Güvenlik için müzik botunun kullandığı mevcut oturum dizesini kopyalamayın. Aynı hesaba ait ayrı bir Pyrogram oturum dizesi oluşturup yalnızca LIBRARY_SESSION_STRING olarak ekleyin.
+- Heroku'nun geçici dosya sistemi nedeniyle indeks veritabanı dyno yeniden oluşturulduğunda sıfırlanabilir ve kanal yeniden taranır.
 
 ## Teknik notlar
 - Arama sağlayıcıları birleştirilir; bir kaynak hata verse bile diğer kaynaklardan sonuç getirilmeye çalışılır.
