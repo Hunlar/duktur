@@ -4,6 +4,13 @@ from config import BOT_TOKEN
 from handlers.start import start, help_command, menu_callback, text_router, photo_handler, document_handler, finish_photos
 from handlers.admin import admin_command, admin_callback, broadcast_command, stats_command
 from handlers.library import general_command, books_command, articles_command, staff_command, library_callback, library_text_router
+from services.telegram_archive import start_archive, stop_archive
+
+async def _post_init(application):
+    await start_archive()
+
+async def _post_shutdown(application):
+    await stop_archive()
 
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -11,7 +18,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 def main():
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN ortam değişkeni tanımlanmamış.")
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = Application.builder().token(BOT_TOKEN).post_init(_post_init).post_shutdown(_post_shutdown).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("genel", general_command))
