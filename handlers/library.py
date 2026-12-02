@@ -131,11 +131,20 @@ async def library_text_router(update,context):
 
 def _host_allowed(url,source):
  p=urlparse(url)
- if p.scheme!="https" or not p.hostname or p.username or p.password: return False
+ if p.scheme not in ("https","http") or not p.hostname or p.username or p.password:
+  return False
  host=p.hostname.lower().rstrip(".")
- if source=="archive.org": return host=="archive.org" or host.endswith(".archive.org")
- # OpenAlex supplies the OA location URL. It may be hosted by a university repository or publisher.
- return source in ("openalex", "google", "arxiv")
+ # Google Books bazen eski HTTP indirme bağlantısı döndürebilir; yalnızca Google alan adları kabul edilir.
+ if source=="google":
+  return host=="books.google.com" or host.endswith(".google.com") or host=="googleapis.com" or host.endswith(".googleapis.com")
+ if source=="archive.org":
+  return p.scheme=="https" and (host=="archive.org" or host.endswith(".archive.org"))
+ if source=="arxiv":
+  return p.scheme=="https" and (host=="arxiv.org" or host.endswith(".arxiv.org"))
+ # OpenAlex PDF dosyaları üniversite depolarında barındırılabilir; HTTPS ve genel IP kontrolü indirme sırasında yapılır.
+ if source=="openalex":
+  return p.scheme=="https" and _public_host(host)
+ return False
 
 def _public_host(host):
  try:
