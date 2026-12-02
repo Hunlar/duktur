@@ -28,74 +28,21 @@ def licensed(value):
  value=(value or "").lower().strip()
  return any(x in value for x in LICENSE_MARKERS)
 
-async def get_json(session,url,params=None):
- async with session.get(url,params=params,headers={"User-Agent":"SancakKutuphane/1.1 (Telegram bot)"},timeout=aiohttp.ClientTimeout(total=30)) as r:
-  r.raise_for_status()
-  return await r.json(content_type=None)
+from services.catalog import search_books as catalogue_books, search_articles as catalogue_articles
 
-async def ia_access(session,identifier):
- try:
-  data=await get_json(session,"https://archive.org/metadata/"+quote(identifier,safe=""))
-  meta=data.get("metadata") or {}
-  rights=" ".join(str(meta.get(k,"")) for k in ("licenseurl","rights","license"))
-  if not licensed(rights): return None
-  pdf=[]; epub=[]
-  for f in data.get("files",[]):
-   name=f.get("name",""); fmt=(f.get("format") or "").lower()
-   try: size=int(f.get("size",0) or 0)
-   except (TypeError,ValueError): size=0
-   if size>MAX_FILE: continue
-   if name.lower().endswith(".pdf") or fmt=="pdf": pdf.append(name)
-   elif name.lower().endswith(".epub") or "epub" in fmt: epub.append(name)
-  name=(pdf or epub or [None])[0]
-  fmt="PDF" if pdf else ("EPUB" if epub else "Çevrimiçi okuma")
-  url=("https://archive.org/download/"+quote(identifier,safe="")+"/"+quote(name,safe="/")) if name else None
-  return {"download":url,"format":fmt,"read":"https://archive.org/details/"+quote(identifier,safe=""),"license":rights}
- except Exception:
-  log.exception("Internet Archive metadata check failed: %s",identifier)
-  return None
+async def search_books(query, limit=PAGE):
+    try:
+        return await catalogue_books(query, limit)
+    except Exception:
+        log.exception("Book catalogue aggregation failed")
+        return []
 
-async def search_books(query,limit=PAGE):
- out=[]; seen=set()
- async with aiohttp.ClientSession() as s:
-  try:
-   data=await get_json(s,"https://openlibrary.org/search.json",{"q":query,"fields":"title,author_name,first_publish_year,language,cover_i,ebook_access,ia","limit":min(limit*5,100)})
-   docs=[d for d in data.get("docs",[]) if d.get("ebook_access") in ("public","borrowable") and d.get("ia")]
-   checks=await __import__("asyncio").gather(*(ia_access(s,d["ia"][0]) for d in docs),return_exceptions=True)
-   for d,a in zip(docs,checks):
-    if not a or isinstance(a,Exception): continue
-    title=d.get("title") or "Başlıksız"; key=re.sub(r"\\W+","",title.casefold())
-    if key in seen: continue
-    seen.add(key)
-    out.append({"title":title,"authors":", ".join(d.get("author_name",[])[:3]) or "Yazar belirtilmemiş",
-     "year":d.get("first_publish_year"),"language":", ".join(d.get("language",[])[:3]),
-     "cover":("https://covers.openlibrary.org/b/id/"+str(d["cover_i"])+"-M.jpg") if d.get("cover_i") else None,
-     "source":"Internet Archive / Open Library","download":a.get("download"),"format":a.get("format","Çevrimiçi okuma"),"read":a.get("read"),"license":a.get("license"),"download_host":"archive.org"})
-    if len(out)>=limit: break
-  except Exception:
-   log.exception("Book search failed")
- return out
-
-async def search_articles(query,limit=PAGE,page=0):
- out=[]
- async with aiohttp.ClientSession() as s:
-  try:
-   data=await get_json(s,"https://api.openalex.org/works",{"search":query,"filter":"open_access.is_oa:true","per-page":limit,"page":page+1,
-    "select":"display_name,authorships,publication_year,best_oa_location,open_access"})
-   for w in data.get("results",[]):
-    loc=w.get("best_oa_location") or {}; oa=w.get("open_access") or {}
-    lic=loc.get("license") or oa.get("license") or ""
-    pdf=loc.get("pdf_url")
-    # Open-access status alone does not prove redistribution rights.
-    can_send=bool(pdf and licensed(lic))
-    authors=[x.get("author",{}).get("display_name","") for x in w.get("authorships",[])[:3]]
-    out.append({"title":w.get("display_name") or "Başlıksız","authors":", ".join(x for x in authors if x) or "Yazar belirtilmemiş",
-     "year":w.get("publication_year"),"language":"","source":"OpenAlex","download":pdf if can_send else None,
-     "download_host":"openalex" if can_send else None,"format":"PDF" if can_send else "Ücretsiz açık erişim sayfası",
-     "read":loc.get("landing_page_url") or w.get("id"),"license":lic or "Lisans bilgisi belirtilmemiş"})
-  except Exception:
-   log.exception("Article search failed")
- return out
+async def search_articles(query, limit=PAGE, page=0):
+    try:
+        return await catalogue_articles(query, limit, page)
+    except Exception:
+        log.exception("Article catalogue aggregation failed")
+        return []
 
 def home_kb():
  return InlineKeyboardMarkup([[InlineKeyboardButton("📚 Kitap Kütüphanesi",callback_data="lib:books"),InlineKeyboardButton("🎓 Akademik Arşiv",callback_data="lib:articles")],
@@ -184,7 +131,7 @@ def _host_allowed(url,source):
  host=p.hostname.lower().rstrip(".")
  if source=="archive.org": return host=="archive.org" or host.endswith(".archive.org")
  # OpenAlex supplies the OA location URL. It may be hosted by a university repository or publisher.
- return source=="openalex"
+ return source in ("openalex", "google", "arxiv")
 
 def _public_host(host):
  try:
@@ -200,7 +147,7 @@ async def _download_send(q,context):
   await q.message.reply_text("Güvenli dosya kaynağı doğrulanamadı."); return
  path=None
  try:
-  fd,path=tempfile.mkstemp(prefix="sancak_",suffix=".pdf" if item.get("format")=="PDF" else ".epub"); os.close(fd); size=0
+  fd,path=tempfile.mkstemp(prefix="sancak_",suffix=".epub" if item.get("format")=="EPUB" else ".pdf"); os.close(fd); size=0
   async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s:
    async with s.get(url,allow_redirects=True,headers={"User-Agent":"SancakKutuphane/1.1"}) as r:
     r.raise_for_status()
